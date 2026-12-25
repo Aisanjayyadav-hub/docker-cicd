@@ -1,0 +1,97 @@
+name: NextGen ATM CI/CD & Docker Pipeline
+
+# Trigger workflow automatically on push or pull request to main branch
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  # =====================================================================
+  # STAGE 1: Continuous Integration (CI) - Automated Pytest Verification
+  # =====================================================================
+  ci-unit-tests:
+    name: Stage 1 - CI Pytest Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Checkout repository code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Set up Python 3.11 environment
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # Step 3: Install required dependencies
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Step 4: Execute all 10 unit tests
+      - name: Run 10 OOP Unit Tests
+        env:
+          PYTHONPATH: .
+        run: pytest -v
+
+  # =====================================================================
+  # STAGE 2: Containerization (Docker) - Build & Smoke Test Container
+  # =====================================================================
+  docker-build-and-run:
+    name: Stage 2 - Docker Build & Container Verification
+    runs-on: ubuntu-latest
+    # Execute Docker stage only if all Stage 1 unit tests pass
+    needs: ci-unit-tests
+
+    steps:
+      # Step 1: Checkout repository code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Build Docker image tagged with GitHub run number
+      - name: Build NextGen ATM Docker Image
+        run: docker build -t nextgen-atm-app:v${{ github.run_number }} .
+
+      # Step 3: Run Pytest suite inside the Docker container
+      - name: Verify Unit Tests Inside Docker
+        run: docker run --rm nextgen-atm-app:v${{ github.run_number }} pytest -v
+
+      # Step 4: Execute live ATM session inside Docker and print output in logs
+      - name: Run Live ATM Demo Inside Docker
+        run: docker run --rm nextgen-atm-app:v${{ github.run_number }}
+
+  # =====================================================================
+  # STAGE 3: Continuous Deployment (CD) - Package Release Artifact
+  # =====================================================================
+  cd-package-artifact:
+    name: Stage 3 - CD Release Packaging
+    runs-on: ubuntu-latest
+    # Execute CD only after Docker build & container verification succeed on main
+    needs: docker-build-and-run
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      # Step 1: Checkout repository code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Bundle verified code, Dockerfile, and build info
+      - name: Assemble Release Package
+        run: |
+          mkdir -p release_build
+          cp -r src Dockerfile requirements.txt README.md release_build/
+          echo "Project      : NextGen ATM Banking Engine (OOP + Docker)" > release_build/BUILD_INFO.txt
+          echo "Build Number : ${{ github.run_number }}" >> release_build/BUILD_INFO.txt
+          echo "Commit SHA   : ${{ github.sha }}" >> release_build/BUILD_INFO.txt
+          echo "Docker Image : nextgen-atm-app:v${{ github.run_number }}" >> release_build/BUILD_INFO.txt
+
+      # Step 3: Upload downloadable release ZIP to GitHub Actions
+      - name: Upload Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextgen-atm-release-v${{ github.run_number }}
+          path: release_build/

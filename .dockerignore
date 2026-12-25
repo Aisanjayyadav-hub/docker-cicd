@@ -1,0 +1,10 @@
+# Exclude Git files, virtual environments, and local caches from Docker build context
+.git/
+.github/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+release_build/
+README.md

@@ -1,0 +1,2 @@
+# Unit testing framework executed during CI and Docker container verification
+pytest==8.3.4
